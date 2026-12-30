@@ -274,6 +274,52 @@ public sealed partial class MindTests
         });
     }
 
+    [TestCase(false, false)]
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    [TestCase(true, true)]
+    public async Task StationAiCanUnshuntFromXenoborg(bool removeCube, bool needsShuntComponent)
+    {
+        var (pair, station, cores) = await SetupAiStation(1);
+        var entMan = pair.Server.ResolveDependency<IServerEntityManager>();
+        var (mindId, _) = GetMind(pair);
+
+        await pair.Server.WaitAssertion(() =>
+        {
+            var userId = entMan.GetComponent<MindComponent>(mindId).UserId!.Value;
+            Assert.That(entMan.System<StationJobsSystem>().TryAssignJob(station, "StationAi", userId), Is.True);
+            var containers = entMan.System<SharedContainerSystem>();
+            var ai = entMan.Spawn("StationAiBrainConstructed", MapCoordinates.Nullspace);
+            var core = containers.GetContainer(cores[0], StationAiCoreComponent.Container);
+            Assert.That(containers.Insert(ai, core), Is.True);
+            entMan.System<MindSystem>().TransferTo(mindId, ai);
+
+            var borg = ShuntAiIntoBorg(entMan, ai);
+            var slot = entMan.GetComponent<BorgChassisComponent>(borg).BrainContainer;
+            var cube = slot.ContainedEntity!.Value;
+            Assert.That(containers.Remove(cube, slot), Is.True);
+            var xeno = entMan.Spawn("XenoborgStealth", entMan.System<SharedTransformSystem>().GetMapCoordinates(borg));
+            var xenoSlot = entMan.GetComponent<BorgChassisComponent>(xeno).BrainContainer;
+            if (needsShuntComponent)
+                entMan.RemoveComponent<StationAIShuntComponent>(xeno);
+
+            Assert.That(containers.Insert(cube, xenoSlot), Is.True);
+            Assert.That(entMan.GetComponent<MindComponent>(mindId).OwnedEntity, Is.EqualTo(xeno));
+            if (removeCube)
+                Assert.That(containers.Remove(cube, xenoSlot), Is.True);
+
+            var target = removeCube ? cube : xeno;
+            var actions = entMan.System<SharedActionsSystem>();
+            var returnAction = entMan.GetComponent<StationAIShuntComponent>(target).ReturnAction;
+            var action = actions.GetActions(target).Single(a => a.Owner == returnAction);
+            actions.PerformAction(target, action);
+            Assert.That(entMan.GetComponent<MindComponent>(mindId).OwnedEntity, Is.EqualTo(ai));
+            Assert.That(entMan.GetComponent<StationAIShuntableComponent>(ai).Inhabited, Is.Null);
+            Assert.That(entMan.GetComponent<StationAIShuntComponent>(cube).Return, Is.Null);
+            Assert.That(entMan.GetComponent<StationAIShuntComponent>(xeno).Return, Is.Null);
+        });
+    }
+
     [Test]
     public async Task StationAiUnshuntsBeforeItsCoreIsDestroyed()
     {
