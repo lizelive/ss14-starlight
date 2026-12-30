@@ -27,7 +27,8 @@ public sealed partial class XenoborgSystem : EntitySystem
         SubscribeLocalEvent<MothershipCoreComponent, DestructionEventArgs>(OnCoreDestroyed);
 
         SubscribeLocalEvent<XenoborgComponent, MindAddedMessage>(OnXenoborgMindAdded);
-        SubscribeLocalEvent<XenoborgComponent, MindRemovedMessage>(OnXenoborgMindRemoved);
+        // Role updates need the mind to still own the departing chassis.
+        SubscribeLocalEvent<XenoborgComponent, BeforeMindRemovedMessage>(OnBeforeXenoborgMindRemoved);
     }
 
     private void OnXenoborgDestroyed(EntityUid uid, XenoborgComponent component, DestructionEventArgs args)
@@ -91,7 +92,7 @@ public sealed partial class XenoborgSystem : EntitySystem
         );
     }
 
-    private void OnXenoborgMindRemoved(EntityUid ent, XenoborgComponent comp, MindRemovedMessage args)
+    private void OnBeforeXenoborgMindRemoved(EntityUid ent, XenoborgComponent comp, BeforeMindRemovedMessage args)
     {
         // We don't need to update the mind if the mind is being fully detached!
         if (args.TransferEntity != null)
