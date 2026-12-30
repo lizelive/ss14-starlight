@@ -207,18 +207,18 @@ public abstract partial class SharedBorgSystem : EntitySystem
         SynchronizeBrainName(chassis, args.Entity);
         if (TryComp(args.Entity, out BorgBrainComponent? brain) && _mind.TryGetMind(args.Entity, out var mindId, out var mind))
         {
-            //re-target the station-AI's shunt target to the chassis insteaf of the brain
+            // Copy the return link before transferring the mind, even if the chassis needs a new component.
             if (TryComp<StationAIShuntComponent>(args.Entity, out var shunt) &&
-                TryComp<StationAIShuntableComponent>(shunt.Return, out var shuntable) &&
-                EnsureComp<StationAIShuntComponent>(chassis, out var borgShunt)
-                )
-                {
-                    shuntable.Inhabited = chassis;
-                    shuntable.LastShunt = chassis; // Starlight
-                    Dirty(shunt.Return.Value, shuntable); // Starlight
-                    borgShunt.Return = shunt.Return;
-                    borgShunt.ReturnAction = _actions.AddAction(chassis, shuntable.UnshuntAction);
-                }
+                TryComp<StationAIShuntableComponent>(shunt.Return, out var shuntable))
+            {
+                var borgShunt = EnsureComp<StationAIShuntComponent>(chassis);
+                shuntable.Inhabited = chassis;
+                shuntable.LastShunt = chassis;
+                Dirty(shunt.Return.Value, shuntable);
+                borgShunt.Return = shunt.Return;
+                borgShunt.ReturnAction = _actions.AddAction(chassis, shuntable.UnshuntAction);
+                Dirty(chassis, borgShunt);
+            }
 
                 //Get borging consent
                 if(!brain.BorgConsent)
@@ -260,6 +260,7 @@ public abstract partial class SharedBorgSystem : EntitySystem
                         _actions.RemoveAction((borgShunt.ReturnAction.Value, action)); //delete the action as we leave the body
                     borgShunt.Return = null;
                     borgShunt.ReturnAction = null;
+                    Dirty(chassis, borgShunt);
                 }
             //#endregion
             _mind.TransferTo(mindId, args.Entity, mind: mind);
